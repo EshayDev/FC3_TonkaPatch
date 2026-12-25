@@ -1,0 +1,51 @@
+{
+    "version": 6,
+    "configurePresets": [
+        {
+            "name": "windows-x86-release",
+            "displayName": "Windows x86 Release",
+            "generator": "Visual Studio 18 2026",
+            "architecture": "Win32",
+            "toolset": "ClangCL",
+            "binaryDir": "${sourceDir}/build/x86",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "TONKAPATCH_WERROR": "OFF"
+            },
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Windows"
+            }
+        },
+        {
+            "name": "windows-x86-debug",
+            "displayName": "Windows x86 Debug",
+            "generator": "Visual Studio 18 2026",
+            "architecture": "Win32",
+            "toolset": "ClangCL",
+            "binaryDir": "${sourceDir}/build/x86",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "TONKAPATCH_WERROR": "OFF"
+            },
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Windows"
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "windows-x86-release",
+            "configurePreset": "windows-x86-release",
+            "configuration": "Release"
+        },
+        {
+            "name": "windows-x86-debug",
+            "configurePreset": "windows-x86-debug",
+            "configuration": "Debug"
+        }
+    ]
+}

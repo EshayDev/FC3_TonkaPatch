@@ -1,0 +1,11 @@
+#pragma once
+
+#include <string_view>
+
+namespace plugin {
+    inline constexpr std::string_view output_name = "@PROJECT_NAME@";
+
+    namespace version {
+        inline constexpr std::string_view string = "@PLUGIN_VERSION_LABEL@";
+    } // namespace version
+} // namespace plugin
