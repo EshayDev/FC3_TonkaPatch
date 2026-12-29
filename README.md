@@ -25,7 +25,7 @@ Configure settings in `FC3_TonkaPatch.ini`.
 
 ## Building
 
-Requires CMake 3.28 or newer, Git, and Visual Studio 2026 with the C++ tools, Windows SDK and Clang (ClangCL) components.
+Requires CMake 4.2 or newer, Git, and Visual Studio 2026 with the C++ tools, Windows SDK and Clang (ClangCL) components.
 
 ```powershell
 cmake --preset windows-x86-release

@@ -4,6 +4,7 @@ cmake_minimum_required(VERSION 3.28)
 set(CMAKE_POLICY_VERSION_MINIMUM 3.10)
 
 project(FC3_TonkaPatch
+    VERSION 0.1.0
     LANGUAGES CXX RC
 )
 
@@ -55,5 +56,3 @@ add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
             "$<TARGET_FILE_DIR:${PROJECT_NAME}>/${PROJECT_NAME}.ini")
 install(FILES "$<TARGET_FILE:${PROJECT_NAME}>" DESTINATION .)
 install(FILES "${config}" DESTINATION . RENAME "${PROJECT_NAME}.ini")
-install(DIRECTORY licenses DESTINATION .)
-install(FILES LICENSE DESTINATION .)
