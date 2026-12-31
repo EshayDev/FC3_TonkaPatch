@@ -13,6 +13,7 @@
 #include <Windows.h>
 #include <dxgi.h>
 
+#include "game/addresses.hpp"
 #include "logger.hpp"
 
 namespace {
@@ -293,24 +294,15 @@ namespace {
         return match;
     }
 
-    struct Build {
-        DWORD timestamp, size, call, name, import, users;
-    };
-    constexpr Build dx9Build {0x633AD3CB, 0x2DF3000, 0x1625C0F, 0x1F3A524, 0x1BCB0B0, 0x2804AE8};
-    constexpr Build dx11Build {0x633AAD20, 0x2E18000, 0x1636B6F, 0x1F5D908, 0x1BE10B0, 0x2829BE0};
-
-    bool redirect(BYTE *base, const Build &build) {
-        auto nt = reinterpret_cast<IMAGE_NT_HEADERS32 *>(
-            base + reinterpret_cast<IMAGE_DOS_HEADER *>(base)->e_lfanew);
-        if (nt->FileHeader.TimeDateStamp != build.timestamp ||
-            nt->OptionalHeader.SizeOfImage != build.size ||
-            *reinterpret_cast<DWORD *>(base + build.users))
+    bool redirect(const game::Addresses &sites) {
+        if (!sites.users || !sites.detectorCall || !sites.detectorName || !sites.loaderImport ||
+            *reinterpret_cast<DWORD *>(sites.users))
             return false;
         // push "systemdetection.dll"; call [LoadLibraryA]. Redirect only
         // this operand, not other imports or process-wide loader functions.
-        auto           call      = base + build.call;
-        auto           name      = base + build.name;
-        auto           slot      = base + build.import;
+        auto call = sites.detectorCall;
+        auto name = sites.detectorName;
+        auto slot = sites.loaderImport;
         constexpr char symbols[] = "systemdetection.dll\0GetHardwareInstance\0GetScoreInstance";
         if (call[-5] != 0x68 || memcmp(call - 4, &name, 4) || call[0] != 0xFF || call[1] != 0x15 ||
             memcmp(call + 2, &slot, 4) || memcmp(name, symbols, sizeof(symbols)) ||
@@ -343,7 +335,7 @@ void InstallSystemDetection() {
     auto dx11 = GetModuleHandleW(L"FC3_d3d11.dll");
     if (!!dx9 != !!dx11 && !GetModuleHandleW(L"systemdetection.dll") && knownDetector()) {
         useDx9 = dx9 != nullptr;
-        if (redirect(reinterpret_cast<BYTE *>(dx9 ? dx9 : dx11), useDx9 ? dx9Build : dx11Build)) {
+        if (redirect(game::addresses())) {
             log::get()->info("SystemDetection: redirected Gear loader");
             return;
         }

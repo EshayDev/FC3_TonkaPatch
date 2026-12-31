@@ -6,16 +6,11 @@
 
 #include <Windows.h>
 
+#include "game/addresses.hpp"
 #include "logger.hpp"
 
 namespace {
     static_assert(sizeof(DWORD_PTR) == 4);
-
-    struct Build {
-        DWORD timestamp, size, probe, worker, reset, affinityImport;
-    };
-    constexpr Build dx9  {0x633AD3CB, 0x2DF3000, 0xC4AC92, 0x6E49DD, 0x6E4B79, 0x1BCB084};
-    constexpr Build dx11 {0x633AAD20, 0x2E18000, 0xC511B2, 0x6EB73D, 0x6EB8D9, 0x1BE1084};
 
     bool patch(BYTE *start, SIZE_T size, auto write) {
         DWORD old;
@@ -89,10 +84,13 @@ namespace {
         return remaining & (0u - remaining);
     }
 
-    bool placeWorkers(BYTE *base, const Build &build) {
-        auto worker = base + build.worker;
-        auto reset  = base + build.reset;
-        auto slot   = base + build.affinityImport;
+    bool placeWorkers(const game::Addresses &sites) {
+        auto worker = sites.worker;
+        auto reset  = sites.reset;
+        auto slot   = sites.affinityImport;
+        if (!worker || !reset || !slot || reset - worker != 0x19C ||
+            (reinterpret_cast<DWORD>(worker) >> 12) != (reinterpret_cast<DWORD>(reset + 5) >> 12))
+            return false;
         constexpr BYTE placement[] = {0x8B, 0x49, 0x14, 0xB8, 1, 0, 0, 0, 0xD3, 0xE0};
         constexpr BYTE restore[] = {0x8B, 0x54, 0x24, 0x0C, 0x52, 0x57, 0xFF, 0x15};
         if (memcmp(worker - 3, placement, sizeof(placement)) ||
@@ -121,29 +119,15 @@ namespace {
 void InstallCpuFixes(bool startup, bool smt) {
     if (!startup && !smt)
         return;
-    auto legacy = GetModuleHandleW(L"FC3.dll");
-    auto modern = GetModuleHandleW(L"FC3_d3d11.dll");
-    auto base   = reinterpret_cast<BYTE *>(legacy ? legacy : modern);
-    const auto &build = legacy ? dx9 : dx11;
-    if (!!legacy == !!modern) {
-        log::get()->warn("CPU: expected one loaded engine");
-        return;
-    }
-    auto nt = reinterpret_cast<IMAGE_NT_HEADERS32 *>(
-        base + reinterpret_cast<IMAGE_DOS_HEADER *>(base)->e_lfanew);
-    if (nt->FileHeader.TimeDateStamp != build.timestamp ||
-        nt->OptionalHeader.SizeOfImage != build.size) {
-        log::get()->warn("CPU: unrecognized engine. Skipping CPU fixes");
-        return;
-    }
+    const auto &sites = game::addresses();
     if (startup) {
-        if (boundProbe(base + build.probe))
+        if (sites.probe && boundProbe(sites.probe))
             log::get()->info("CPU: bounded startup probe to 32 logical processors");
         else
             log::get()->warn("CPU: startup probe unchanged");
     }
     if (smt) {
-        if (placeWorkers(base, build))
+        if (placeWorkers(sites))
             log::get()->info("SMT: worker core mask {:#010x}", cores);
         else
             log::get()->warn("SMT: unsupported topology or scheduler. Placement unchanged");

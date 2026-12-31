@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 
+#include "game/addresses.hpp"
 #include "logger.hpp"
 
 namespace {
@@ -173,24 +174,15 @@ namespace {
         enqueue(queue, request);
     }
 
-    struct Build {
-        DWORD timestamp, size, syncCall, decode, asyncCall, enqueue;
-    };
-    constexpr Build dx9 {0x633AD3CB, 0x2DF3000, 0x177BDB3, 0x177B350, 0x160CB61, 0xC4D4F0};
-    constexpr Build dx11 {0x633AAD20, 0x2E18000, 0x178CD43, 0x178C2E0, 0x161DAA1, 0xC53A10};
-
-    bool install(BYTE *base, const Build &build) {
-        const auto nt = reinterpret_cast<const IMAGE_NT_HEADERS *>(
-            base + reinterpret_cast<const IMAGE_DOS_HEADER *>(base)->e_lfanew);
-        if (nt->FileHeader.TimeDateStamp != build.timestamp ||
-            nt->OptionalHeader.SizeOfImage != build.size)
+    bool install(const game::Addresses &sites) {
+        auto sync = sites.syncCall;
+        auto async = sites.asyncCall;
+        if (!sync || !async || !sites.decode || !sites.enqueue)
             return false;
-        auto sync = base + build.syncCall;
-        auto async = base + build.asyncCall;
         constexpr BYTE syncArgs[] {0x75, 0x23, 0x53, 0x57, 0x56, 0xE8};
         constexpr BYTE asyncArgs[] {0xC6, 0x40, 0x5C, 0, 0x8B, 0x48, 0x48, 0x50, 0x51, 0xE8};
-        const DWORD syncRel = build.decode - build.syncCall - 5;
-        const DWORD asyncRel = build.enqueue - build.asyncCall - 5;
+        const auto syncRel = sites.decode - sync - 5;
+        const auto asyncRel = sites.enqueue - async - 5;
         if (std::memcmp(sync - 5, syncArgs, sizeof(syncArgs)) ||
             std::memcmp(async - 9, asyncArgs, sizeof(asyncArgs)) ||
             std::memcmp(sync + 1, &syncRel, 4) || std::memcmp(async + 1, &asyncRel, 4))
@@ -201,8 +193,8 @@ namespace {
             return false;
         const bool ready = VirtualProtect(async, 5, PAGE_EXECUTE_READWRITE, &oldAsync) != 0;
         if (ready) {
-            decodeStream = reinterpret_cast<Decode>(base + build.decode);
-            enqueue = reinterpret_cast<Enqueue>(base + build.enqueue);
+            decodeStream = reinterpret_cast<Decode>(sites.decode);
+            enqueue = reinterpret_cast<Enqueue>(sites.enqueue);
             const DWORD a = reinterpret_cast<DWORD>(readFile) - reinterpret_cast<DWORD>(sync + 5);
             const DWORD b = reinterpret_cast<DWORD>(completeRead) - reinterpret_cast<DWORD>(async + 5);
             std::memcpy(sync + 1, &a, 4);
@@ -217,16 +209,12 @@ namespace {
 } // namespace
 
 void InstallSkipLooting() {
-    auto engine = GetModuleHandleW(L"FC3_d3d11.dll");
-    const auto &build = engine ? dx11 : dx9;
-    if (!engine)
-        engine = GetModuleHandleW(L"FC3.dll");
     wchar_t path[32768];
     const auto length = GetModuleFileNameW(nullptr, path, _countof(path));
     try {
-        if (engine && length && length < _countof(path) &&
+        if (length && length < _countof(path) &&
             stockPair(fs::path(path).parent_path().parent_path() / L"data_win32") &&
-            install(reinterpret_cast<BYTE *>(engine), build)) {
+            install(game::addresses())) {
             log::get()->info("SkipLooting: hooked campaign state machine reads");
             return;
         }

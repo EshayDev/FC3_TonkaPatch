@@ -5,15 +5,10 @@
 #include <cstring>
 #include <string_view>
 
+#include "game/addresses.hpp"
 #include "logger.hpp"
 
 namespace {
-    struct Build {
-        DWORD timestamp, size, reset, lookup;
-    };
-    constexpr Build dx9  {0x633AD3CB, 0x2DF3000, 0x1060E1B, 0x11EB4AA};
-    constexpr Build dx11 {0x633AAD20, 0x2E18000, 0x106663B, 0x11F0E3A};
-
     template<size_t N>
     bool writeCode(BYTE *site, const BYTE (&code)[N]) {
         DWORD old;
@@ -78,22 +73,9 @@ namespace {
 } // namespace
 
 void InstallCampaignOptions(bool resetOutposts, bool rewards) {
-    auto engine = GetModuleHandleW(L"FC3_d3d11.dll");
-    const auto &build = engine ? dx11 : dx9;
-    if (!engine)
-        engine = GetModuleHandleW(L"FC3.dll");
-    if (!engine)
-        return;
-    auto base = reinterpret_cast<BYTE *>(engine);
-    const auto nt = reinterpret_cast<const IMAGE_NT_HEADERS *>(
-        base + reinterpret_cast<IMAGE_DOS_HEADER *>(base)->e_lfanew);
-    if (nt->FileHeader.TimeDateStamp != build.timestamp ||
-        nt->OptionalHeader.SizeOfImage != build.size) {
-        log::get()->warn("Campaign: unrecognized engine. Keeping original settings");
-        return;
-    }
+    const auto &sites = game::addresses();
     if (resetOutposts)
-        log::get()->info("Reset outposts anytime: {}", allowReset(base + build.reset));
+        log::get()->info("Reset outposts anytime: {}", sites.outposts && allowReset(sites.outposts));
     if (rewards)
-        log::get()->info("Offline reward fallback: {}", offlineRewards(base + build.lookup));
+        log::get()->info("Offline reward fallback: {}", sites.lookup && offlineRewards(sites.lookup));
 }
